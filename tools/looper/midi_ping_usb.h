@@ -4,6 +4,7 @@
 #include <mmddk.h>
 #include <usbioctl.h>
 #include <strsafe.h>
+#include "midi_ping_language.h"
 
 static const GUID hubClass = {0xf18a0e88,0xc30c,0x11d0,{0x88,0x15,0,0xa0,0xc9,0x06,0xbe,0xd8}};
 typedef struct {
@@ -90,14 +91,14 @@ static DWORD descriptor(HANDLE hub, ULONG port, BYTE type, BYTE index, WORD lang
 }
 
 static void usbText(HANDLE hub,ULONG port,const USB_DEVICE_DESCRIPTOR *d,WCHAR *text,size_t cap) {
-    StringCchPrintfW(text,cap,L"USB %04X:%04X · bcdDevice %04X · bcdUSB %04X · порт хаба %lu\r\n",
+    StringCchPrintfW(text,cap,UI_TEXT(L"USB %04X:%04X · bcdDevice %04X · bcdUSB %04X · порт хаба %lu\r\n", L"USB %04X:%04X · bcdDevice %04X · bcdUSB %04X · hub port %lu\r\n"),
         d->idVendor,d->idProduct,d->bcdDevice,d->bcdUSB,port);
     BYTE buf[256];
     DWORD n=descriptor(hub,port,3,0,0,buf,255);
     if (n>=4 && buf[1]==3 && buf[0]>=4) {
         WORD lang=buf[2]|((WORD)buf[3]<<8);
         const BYTE ids[]={d->iManufacturer,d->iProduct,d->iSerialNumber};
-        const WCHAR *labels[]={L"Производитель",L"Продукт",L"Серийный номер"};
+        const WCHAR *labels[]={UI_TEXT(L"Производитель", L"Manufacturer"),UI_TEXT(L"Продукт", L"Product"),UI_TEXT(L"Серийный номер", L"Serial number")};
         for (int i=0;i<3;++i) {
             if (!ids[i]) continue;
             n=descriptor(hub,port,3,ids[i],lang,buf,255);

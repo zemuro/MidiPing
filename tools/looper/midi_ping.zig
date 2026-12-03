@@ -44,8 +44,10 @@ fn br25_digest(bytes: [*]const u8, len: usize, out: *[65]u8) callconv(.c) void {
 pub fn main(init: std.process.Init) !u8 {
     app_io = init.io;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    const trace = args.len == 4 and std.mem.eql(u8, args[1], "--callback-identity-worker");
-    if (args.len == 4 and (trace or std.mem.eql(u8, args[1], "--identity-worker") or std.mem.eql(u8, args[1], "--quick-identity-worker"))) {
+    const worker_args = args.len == 4 or args.len == 5;
+    const trace = worker_args and std.mem.eql(u8, args[1], "--callback-identity-worker");
+    if (worker_args and (trace or std.mem.eql(u8, args[1], "--identity-worker") or std.mem.eql(u8, args[1], "--quick-identity-worker"))) {
+        english = args.len == 5 and std.mem.eql(u8, args[4], "en");
         const input = try std.fmt.parseInt(u32, args[2], 10);
         const output = try std.fmt.parseInt(u32, args[3], 10);
         probe(input, output, std.mem.eql(u8, args[1], "--quick-identity-worker"), trace) catch |err| describeFailure(err);
@@ -60,6 +62,15 @@ const expected = [_]u8{ 0xf0, 0x00, 0x32, 0x45, 0, 0, 0, 0x40, 0x7f, 0xf7 };
 var report: [16384:0]u8 = undefined;
 var used: usize = 0;
 var named_identity = false;
+var english = false;
+
+export fn midi_set_english(enabled: c_int) void {
+    english = enabled != 0;
+}
+
+fn appendLocalized(comptime ru: []const u8, comptime en: []const u8, args: anytype) void {
+    if (english) append(en, args) else append(ru, args);
+}
 fn midi_named_identity() callconv(.c) c_int {
     return @intFromBool(named_identity);
 }
@@ -158,10 +169,10 @@ fn probe(input: u32, output: u32, quick: bool, trace: bool) !void {
 
 fn describe(payload: []const u8) void {
     if (payload.len == 0) {
-        append("Получен пустой ответ 0x11, совпадающий с запросом (возможно MIDI-эхо).", .{});
+        appendLocalized("Получен пустой ответ 0x11, совпадающий с запросом (возможно MIDI-эхо).", "Received an empty 0x11 reply matching the request (possible MIDI echo).", .{});
         return;
     }
-    append("Ответ 0x11 · контрольная сумма верна\r\nДанные ({d} Б)  ", .{payload.len});
+    appendLocalized("Ответ 0x11 · контрольная сумма верна\r\nДанные ({d} Б)  ", "Reply 0x11 · checksum valid\r\nData ({d} B)  ", .{payload.len});
     hex(payload);
     append("\r\nASCII  ", .{});
     for (payload) |b| append("{c}", .{if (b >= 32 and b <= 126) b else @as(u8, '.')});
@@ -169,10 +180,10 @@ fn describe(payload: []const u8) void {
 
 fn describeFailure(err: anyerror) void {
     switch (err) {
-        error.Timeout => append("За 3 секунды обмен не завершился.", .{}),
-        error.Checksum => append("Контрольная сумма ответа не совпала.", .{}),
-        error.Frame, error.Length => append("Полученные данные не распознаны как ответ M-UPGRADE 0x11.", .{}),
-        else => append("Ошибка MIDI ({s}). Проверьте подключение и доступность портов.", .{@errorName(err)}),
+        error.Timeout => appendLocalized("За 3 секунды обмен не завершился.", "The exchange did not finish within 3 seconds.", .{}),
+        error.Checksum => appendLocalized("Контрольная сумма ответа не совпала.", "The reply checksum did not match.", .{}),
+        error.Frame, error.Length => appendLocalized("Полученные данные не распознаны как ответ M-UPGRADE 0x11.", "The received data was not recognized as an M-UPGRADE 0x11 reply.", .{}),
+        else => appendLocalized("Ошибка MIDI ({s}). Проверьте подключение и доступность портов.", "MIDI error ({s}). Check the connection and port availability.", .{@errorName(err)}),
     }
 }
 
@@ -188,7 +199,7 @@ fn pingWorker(io: std.Io, exe: []const u8, input: u32, output: u32, quick: bool)
     var in_text: [12]u8 = undefined;
     var out_text: [12]u8 = undefined;
     const result = try std.process.run(allocator, io, .{
-        .argv = &.{ exe, if (quick) "--quick-identity-worker" else "--identity-worker", try std.fmt.bufPrint(&in_text, "{d}", .{input}), try std.fmt.bufPrint(&out_text, "{d}", .{output}) },
+        .argv = &.{ exe, if (quick) "--quick-identity-worker" else "--identity-worker", try std.fmt.bufPrint(&in_text, "{d}", .{input}), try std.fmt.bufPrint(&out_text, "{d}", .{output}), if (english) "en" else "ru" },
         .stdout_limit = .limited(report.len),
         .stderr_limit = .limited(65536),
         .timeout = .{ .duration = .{ .clock = .awake, .raw = .fromMilliseconds(if (quick) 1200 else 12000) } },

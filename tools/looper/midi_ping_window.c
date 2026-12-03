@@ -13,10 +13,13 @@
 
 extern const char *midi_ping(unsigned input, unsigned output);
 extern int midi_named_identity(void);
+extern void midi_set_english(int enabled);
 extern int midi_quick_identity(unsigned input, unsigned output);
 extern const char *midi_last_report(void);
 enum { INPUT_BOX = 100, OUTPUT_BOX, PING, RESULT, ENTER_ROM, BACKUP, NAND_ID, DONE = WM_APP + 1, BACKUP_PROGRESS, SCAN_DONE };
-static HWND nandButton;
+enum { LANGUAGE_BOX = NAND_ID + 1 };
+static HWND nandButton, languageBox;
+static const WCHAR settingsKey[] = L"Software\\MidiPing";
 static BOOL nandTask;
 static BOOL lostTempoIdentity;
 static HWND backupButton;
@@ -95,13 +98,14 @@ static BOOL nandAvailable(void) {
     return canBackup && backupPid==0x2542 && (standaloneRom || lostTempoIdentity);
 }
 static void ready(void) {
+    EnableWindow(languageBox,!busy);
     Port p;
     BOOL ok = selection(inBox,&p) && selection(outBox,&p);
     EnableWindow(ping, ok && !busy);
     EnableWindow(romButton, ok && canEnter && !busy);
     EnableWindow(backupButton,canBackup && !busy);
     EnableWindow(nandButton,nandAvailable() && !busy);
-    if (!busy) SetWindowTextW(hint, ok ? L"" : L"Подключите педаль и выберите её вход и выход.");
+    if (!busy) SetWindowTextW(hint, ok ? L"" : UI_TEXT(L"Подключите педаль и выберите её вход и выход.", L"Connect the device and select its MIDI input and output."));
 }
 
 static BOOL resolvePair(UsbPort *p) {
@@ -167,7 +171,7 @@ static void startPortScan(HWND h) {
     CloseHandle((HANDLE)thread);
     busy=TRUE;
     EnableWindow(inBox,FALSE); EnableWindow(outBox,FALSE);
-    SetWindowTextW(hint,L"Поиск устройства по MIDI Ping…");
+    SetWindowTextW(hint,UI_TEXT(L"Поиск устройства по MIDI Ping…", L"Searching for a device with MIDI Ping…"));
     ready();
 }
 
@@ -212,15 +216,15 @@ static void transition(void) {
     UsbPort p={0};
     USB_DEVICE_DESCRIPTOR d;
     if (!resolvePair(&p) || !sameUsb(&p,&verified)) {
-        StringCchCopyW(romReport,ARRAYSIZE(romReport),L"Выбранное устройство изменилось. Повторите Ping."); return;
+        StringCchCopyW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"Выбранное устройство изменилось. Повторите Ping.", L"The selected device changed. Run Ping again.")); return;
     }
     HANDLE hub=openHub(&p);
     if (hub==INVALID_HANDLE_VALUE || !readDevice(hub,p.port,&d) || memcmp(&d,&baseline,sizeof d)) {
         if (hub!=INVALID_HANDLE_VALUE) CloseHandle(hub);
-        StringCchCopyW(romReport,ARRAYSIZE(romReport),L"Не удалось подтвердить исходное USB-устройство."); return;
+        StringCchCopyW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"Не удалось подтвердить исходное USB-устройство.", L"Could not verify the original USB device.")); return;
     }
     MMRESULT rc=midi_send_recovery(output.id);
-    StringCchPrintfW(romReport,ARRAYSIZE(romReport),L"Запрос перехода в ROM · Feribot: %ls\r\n",rc==0?L"отправлен":rc==MMSYSERR_BADDEVICEID?L"порт изменился":L"ошибка отправки");
+    StringCchPrintfW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"Запрос перехода в ROM · Feribot: %ls\r\n", L"ROM entry request · Feribot: %ls\r\n"),rc==0?UI_TEXT(L"отправлен", L"sent"):rc==MMSYSERR_BADDEVICEID?UI_TEXT(L"порт изменился", L"port changed"):UI_TEXT(L"ошибка отправки", L"send failed"));
     if (rc!=MMSYSERR_BADDEVICEID) {
         ULONGLONG start=GetTickCount64();
         USHORT prevVid=0,prevPid=0;
@@ -235,7 +239,7 @@ static void transition(void) {
                 usbText(hub,p.port,&d,after,ARRAYSIZE(after));
                 StringCchCatW(romReport,ARRAYSIZE(romReport),after);
                 const WCHAR *chip=family(d.idVendor,d.idProduct);
-                StringCchCatW(romReport,ARRAYSIZE(romReport),chip?L"Семейство по USB ID Mask ROM: ":L"Новый USB ID на том же порту. Семейство неизвестно.");
+                StringCchCatW(romReport,ARRAYSIZE(romReport),chip?UI_TEXT(L"Семейство по USB ID Mask ROM: ", L"Mask ROM family by USB ID: "):UI_TEXT(L"Новый USB ID на том же порту. Семейство неизвестно.", L"New USB ID on the same port. Unknown family."));
                 if (chip) StringCchCatW(romReport,ARRAYSIZE(romReport),chip);
                 backupPid=d.idProduct;
                 canBackup=d.idVendor==0x4c4a && (backupPid==0x2542 || backupPid==0x8057);
@@ -243,7 +247,7 @@ static void transition(void) {
             }
             prevVid=d.idVendor; prevPid=d.idProduct;
         }
-        if (!changed) StringCchCatW(romReport,ARRAYSIZE(romReport),L"За 20 секунд новый USB ID на этом порту не подтверждён.");
+        if (!changed) StringCchCatW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"За 20 секунд новый USB ID на этом порту не подтверждён.", L"No new USB ID was confirmed on this port within 20 seconds."));
     }
     CloseHandle(hub);
 }
@@ -288,7 +292,7 @@ static ReturnPorts returnedPorts(BOOL incoming,const Port *previous) {
 }
 static void appendReturnResult(BOOL confirmed,const char *report,DWORD scsiCode) {
     if (confirmed) {
-        StringCchCatW(romReport,ARRAYSIZE(romReport),L"Педаль вернулась в штатный режим. Подтверждено по MIDI Ping.");
+        StringCchCatW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"Педаль вернулась в штатный режим. Подтверждено по MIDI Ping.", L"The device returned to normal mode. Confirmed by MIDI Ping."));
         const char *name=report ? strstr(report,"ASCII  ") : NULL;
         if (name) {
             name+=7;
@@ -298,13 +302,13 @@ static void appendReturnResult(BOOL confirmed,const char *report,DWORD scsiCode)
             int count=n && n<ARRAYSIZE(identity) ? MultiByteToWideChar(CP_UTF8,0,name,(int)n,identity,ARRAYSIZE(identity)-1) : 0;
             if (count) {
                 identity[count]=0;
-                StringCchCatW(romReport,ARRAYSIZE(romReport),L"\r\nИдентификатор: ");
+                StringCchCatW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"\r\nИдентификатор: ", L"\r\nIdentifier: "));
                 StringCchCatW(romReport,ARRAYSIZE(romReport),identity);
             }
         }
-    } else StringCchCatW(romReport,ARRAYSIZE(romReport),nandTask ? L"Возврат в штатный режим по MIDI не подтверждён." : L"Возврат в штатный режим по MIDI не подтверждён. Проверенный файл сохранён.");
+    } else StringCchCatW(romReport,ARRAYSIZE(romReport),nandTask ? UI_TEXT(L"Возврат в штатный режим по MIDI не подтверждён.", L"MIDI Ping could not confirm the return to normal mode.") : UI_TEXT(L"Возврат в штатный режим по MIDI не подтверждён. Проверенный файл сохранён.", L"MIDI Ping could not confirm the return to normal mode. The verified backup was saved."));
     WCHAR detail[128];
-    StringCchPrintfW(detail,ARRAYSIZE(detail),L"\r\n\r\nТехнические детали\r\nRUN_APP · SCSI · код результата %lu",scsiCode);
+    StringCchPrintfW(detail,ARRAYSIZE(detail),UI_TEXT(L"\r\n\r\nТехнические детали\r\nRUN_APP · SCSI · код результата %lu", L"\r\n\r\nTechnical details\r\nRUN_APP · SCSI · result code %lu"),scsiCode);
     StringCchCatW(romReport,ARRAYSIZE(romReport),detail);
 }
 static void confirmReturn(DWORD scsiCode) {
@@ -351,11 +355,11 @@ static void confirmReturn(DWORD scsiCode) {
     appendReturnResult(FALSE,NULL,scsiCode);
     WCHAR detail[256];
     if (present) {
-        StringCchPrintfW(detail,ARRAYSIZE(detail),L"\r\nUSB на порту %lu в конце проверки: %04X:%04X",verified.port,descriptor.idVendor,descriptor.idProduct);
+        StringCchPrintfW(detail,ARRAYSIZE(detail),UI_TEXT(L"\r\nUSB на порту %lu в конце проверки: %04X:%04X", L"\r\nUSB on port %lu at the end of verification: %04X:%04X"),verified.port,descriptor.idVendor,descriptor.idProduct);
         StringCchCatW(romReport,ARRAYSIZE(romReport),detail);
-    } else StringCchCatW(romReport,ARRAYSIZE(romReport),L"\r\nUSB-дескриптор в конце проверки прочитать не удалось.");
-    StringCchPrintfW(detail,ARRAYSIZE(detail),L"\r\nКаталог MIDI: %ls · совпадений IN/OUT: %u/%u · попыток Ping: %u · валидный ответ с именем: %ls",
-        catalogOk?L"доступен":L"ошибка",inputs,outputs,attempts,sawIdentity?L"да":L"нет");
+    } else StringCchCatW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"\r\nUSB-дескриптор в конце проверки прочитать не удалось.", L"\r\nCould not read the USB descriptor at the end of verification."));
+    StringCchPrintfW(detail,ARRAYSIZE(detail),UI_TEXT(L"\r\nКаталог MIDI: %ls · совпадений IN/OUT: %u/%u · попыток Ping: %u · валидный ответ с именем: %ls", L"\r\nMIDI port list: %ls · matching inputs/outputs: %u/%u · Ping attempts: %u · valid reply with a name: %ls"),
+        catalogOk?UI_TEXT(L"доступен", L"available"):UI_TEXT(L"ошибка", L"error"),inputs,outputs,attempts,sawIdentity?UI_TEXT(L"да", L"yes"):UI_TEXT(L"нет", L"no"));
     StringCchCatW(romReport,ARRAYSIZE(romReport),detail);
 }
 static const WCHAR *br25Route(BYTE marker) {
@@ -367,7 +371,7 @@ static const WCHAR *br25Route(BYTE marker) {
     }
 }
 static unsigned __stdcall backupWorker(void *window) {
-    static const WCHAR *const stages[]={L"Поиск диска ROM на выбранном порту",L"Ожидание тома выбранного диска",L"Открытие и блокировка тома"};
+    const WCHAR *const stages[]={UI_TEXT(L"Поиск диска ROM на выбранном порту", L"Finding the ROM disk on the selected port"),UI_TEXT(L"Ожидание тома выбранного диска", L"Waiting for the selected disk volume"),UI_TEXT(L"Открытие и блокировка тома", L"Opening and locking the volume")};
     Snapshot s={0};
     DWORD raw[2]={0},stage=0;
     DiskSelection selection={.wanted=verified,.wantedPid=backupPid};
@@ -377,7 +381,7 @@ static unsigned __stdcall backupWorker(void *window) {
     s.stage=stages[stage];
     if (!e) {
         if (backupPid==0x8057) {
-            s.stage=L"Проверка WL82 и загрузка MFLRRO1";
+            s.stage=UI_TEXT(L"Проверка WL82 и загрузка MFLRRO1", L"Verifying WL82 and loading MFLRRO1");
             e=midi_wl82_launch(connection);
             if (!e) {
                 s.size=1u<<20;
@@ -385,7 +389,7 @@ static unsigned __stdcall backupWorker(void *window) {
                 if (!s.bytes) e=ERROR_OUTOFMEMORY;
             }
             for (unsigned pass=1; !e && pass<=2; ++pass) {
-                s.stage=pass==1 ? L"WL82: первое чтение NOR и CRC32" : L"WL82: второе чтение NOR и сравнение";
+                s.stage=pass==1 ? UI_TEXT(L"WL82: первое чтение NOR и CRC32", L"WL82: first NOR read and CRC32") : UI_TEXT(L"WL82: второе чтение NOR и сравнение", L"WL82: second NOR read and comparison");
                 progress(window,pass,0);
                 e=midi_wl82_read(connection,s.bytes,s.size,pass==2,&s.id,progress,window);
             }
@@ -393,16 +397,16 @@ static unsigned __stdcall backupWorker(void *window) {
         else e=captureNorMflr(midi_scsi_exchange,connection,progress,window,&s,NULL);
     }
     if (!e && !nandTask) {
-        s.stage=L"Сохранение и проверка файла";
+        s.stage=UI_TEXT(L"Сохранение и проверка файла", L"Saving and verifying the file");
         e=publishSnapshot(backupPath,&s);
     }
     DWORD resetError=0;
     if (nandTask && s.nandFinished) {
-        if (e==ERROR_BUSY) StringCchCopyW(romReport,ARRAYSIZE(romReport),L"Опрос NAND пропущен: контроллер SPI занят.\r\n");
+        if (e==ERROR_BUSY) StringCchCopyW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"Опрос NAND пропущен: контроллер SPI занят.\r\n", L"NAND probe skipped: the SPI controller is busy.\r\n"));
         else {
-            StringCchPrintfW(romReport,ARRAYSIZE(romReport),L"Lost Tempo 2 · внешняя SPI NAND\r\nRX: %08lX / %08lX\r\n",raw[0],raw[1]);
+            StringCchPrintfW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"Lost Tempo 2 · внешняя SPI NAND\r\nRX: %08lX / %08lX\r\n", L"Lost Tempo 2 · external SPI NAND\r\nRX: %08lX / %08lX\r\n"),raw[0],raw[1]);
             size_t end=wcslen(romReport);
-            if (e) StringCchCatW(romReport,ARRAYSIZE(romReport),L"Достоверный ID NAND не получен.\r\n");
+            if (e) StringCchCatW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"Достоверный ID NAND не получен.\r\n", L"No reliable NAND ID received.\r\n"));
             else StringCchPrintfW(romReport+end,ARRAYSIZE(romReport)-end,L"ID: %02lX %02lX\r\n",s.id>>8,s.id&255);
         }
         DWORD launchError=launchBr25Mflr(midi_scsi_exchange,connection,&s,NULL);
@@ -411,7 +415,7 @@ static unsigned __stdcall backupWorker(void *window) {
         if (!launchError) confirmReturn(resetError);
         else {
             size_t end=wcslen(romReport);
-            StringCchPrintfW(romReport+end,ARRAYSIZE(romReport)-end,L"%ls: %lu. Для возврата отключите USB и питание.",s.stage,launchError);
+            StringCchPrintfW(romReport+end,ARRAYSIZE(romReport)-end,UI_TEXT(L"%ls: %lu. Для возврата отключите USB и питание.", L"%ls: %lu. Disconnect USB and power to return to normal mode."),s.stage,launchError);
         }
         PostMessageW((HWND)window,DONE,0,(LPARAM)"");
         return 0;
@@ -421,7 +425,7 @@ static unsigned __stdcall backupWorker(void *window) {
     if (e) {
         WCHAR msg[256]={0};
         FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS,NULL,e,0,msg,ARRAYSIZE(msg),NULL);
-        const WCHAR *next=!opened ? L"Повторите операцию, пока устройство в ROM." : L"Для повторного запуска загрузчика верните устройство в обычный режим и повторите Ping.";
+        const WCHAR *next=!opened ? UI_TEXT(L"Повторите операцию, пока устройство в ROM.", L"Retry while the device is in ROM mode.") : UI_TEXT(L"Для повторного запуска загрузчика верните устройство в обычный режим и повторите Ping.", L"Return the device to normal mode and run Ping again to restart the loader.");
         if (!opened) canBackup=TRUE;
         StringCchPrintfW(romReport,ARRAYSIZE(romReport),L"%ls: %lu. %ls\r\n%ls",s.stage,e,msg,next);
         if (s.gotJedecReply) {
@@ -445,7 +449,7 @@ static unsigned __stdcall backupWorker(void *window) {
     } else {
         char sha[65]; br25_digest(s.bytes,s.size,sha);
         WCHAR digest[65]; MultiByteToWideChar(CP_UTF8,0,sha,-1,digest,65);
-        StringCchPrintfW(romReport,ARRAYSIZE(romReport),L"%ls · SPI NOR · JEDEC %06lX · %lu байт\r\nОба чтения и файл совпали.\r\nSHA-256  %ls\r\n%ls\r\n",backupFamily(),s.id,s.size,digest,backupPath);
+        StringCchPrintfW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"%ls · SPI NOR · JEDEC %06lX · %lu байт\r\nОба чтения и файл совпали.\r\nSHA-256  %ls\r\n%ls\r\n", L"%ls · SPI NOR · JEDEC %06lX · %lu bytes\r\nBoth reads and the saved file match.\r\nSHA-256  %ls\r\n%ls\r\n"),backupFamily(),s.id,s.size,digest,backupPath);
         const WCHAR *route=s.gotJedecReply ? br25Route(s.jedecReply[15]) : NULL;
         if (route) StringCchPrintfW(romReport+wcslen(romReport),ARRAYSIZE(romReport)-wcslen(romReport),L"SPI0 %ls\r\n",route);
         confirmReturn(resetError);
@@ -457,7 +461,7 @@ static unsigned __stdcall backupWorker(void *window) {
 
 static unsigned __stdcall worker(void *window) {
     WCHAR a[MAXPNAMELEN], b[MAXPNAMELEN];
-    const char *result = "Список MIDI-портов изменился. Обновите его и повторите Ping.";
+    const char *result = UI_TEXT("Список MIDI-портов изменился. Обновите его и повторите Ping.", "The MIDI port list changed. Check the selected ports and run Ping again.");
     if (midi_catalog_refresh() && midi_catalog_name(TRUE,input.id,a) && !wcscmp(a,input.name) &&
         midi_catalog_name(FALSE,output.id,b) && !wcscmp(b,output.name))
     {
@@ -471,7 +475,7 @@ static unsigned __stdcall worker(void *window) {
             BOOL measured=hub!=INVALID_HANDLE_VALUE && readDevice(hub,p.port,&baseline);
             if (measured) usbText(hub,p.port,&baseline,usbReport,ARRAYSIZE(usbReport));
             else StringCchCopyW(usbReport,ARRAYSIZE(usbReport),
-                L"Не удалось связать пару MIDI с USB-портом или прочитать дескрипторы.\r\n");
+                UI_TEXT(L"Не удалось связать пару MIDI с USB-портом или прочитать дескрипторы.\r\n", L"Could not match the MIDI pair to a USB port or read its descriptors.\r\n"));
             if (hub!=INVALID_HANDLE_VALUE) CloseHandle(hub);
             if (!after) result=midi_ping(input.id,output.id);
             logProbe(after?"B":"A",input.id,output.id,result);
@@ -480,7 +484,7 @@ static unsigned __stdcall worker(void *window) {
             if (canEnter) verified=p;
         }
     }
-    else if (romTask) StringCchCopyW(romReport,ARRAYSIZE(romReport),L"MIDI-порт изменился. Повторите Ping.");
+    else if (romTask) StringCchCopyW(romReport,ARRAYSIZE(romReport),UI_TEXT(L"MIDI-порт изменился. Повторите Ping.", L"The MIDI port changed. Run Ping again."));
     PostMessageW((HWND)window, DONE, 0, (LPARAM)result);
     return 0;
 }
@@ -492,7 +496,7 @@ static LRESULT CALLBACK edit(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         DWORD before = GetClipboardSequenceNumber();
         SendMessageW(h, WM_COPY, 0, 0);
         SendMessageW(h, EM_SETSEL, 0, 0);
-        SetWindowTextW(hint,GetClipboardSequenceNumber() != before ? L"Отчёт скопирован." : L"Не удалось скопировать отчёт. Попробуйте ещё раз.");
+        SetWindowTextW(hint,GetClipboardSequenceNumber() != before ? UI_TEXT(L"Отчёт скопирован.", L"Report copied.") : UI_TEXT(L"Не удалось скопировать отчёт. Попробуйте ещё раз.", L"Could not copy the report. Try again."));
         return 0;
     }
     return CallWindowProcW(editProc,h,msg,wp,lp);
@@ -514,24 +518,42 @@ static void fileSelectionReport(const WCHAR *text) {
     SendMessageW(details,EM_SCROLLCARET,0,0);
 }
 
+static void applyLanguage(void) {
+    midi_set_english(uiEnglish);
+    SetWindowTextW(inLabel,UI_TEXT(L"MIDI-вход", L"MIDI input"));
+    SetWindowTextW(outLabel,UI_TEXT(L"MIDI-выход", L"MIDI output"));
+    SetWindowTextW(romButton,UI_TEXT(L"Перевести в ROM…", L"Enter ROM…"));
+    SetWindowTextW(backupButton,UI_TEXT(L"Сохранить SPI NOR…", L"Save SPI NOR…"));
+    SetWindowTextW(pong,UI_TEXT(L"Pong   ·   нажмите на отчёт, чтобы скопировать", L"Pong   ·   click the report to copy it"));
+    SetWindowTextW(nandButton,UI_TEXT(L"ID NAND…", L"NAND ID…"));
+}
+
 static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE: {
         NONCLIENTMETRICSW metrics = { .cbSize = sizeof metrics };
         SystemParametersInfoW(SPI_GETNONCLIENTMETRICS,sizeof metrics,&metrics,0);
         font = CreateFontIndirectW(&metrics.lfMessageFont);
-        inLabel = control(h,L"STATIC",L"MIDI-вход",0,0);
-        outLabel = control(h,L"STATIC",L"MIDI-выход",0,0);
+        inLabel = control(h,L"STATIC",L"",0,0);
+        outLabel = control(h,L"STATIC",L"",0,0);
         inBox = control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,INPUT_BOX);
         outBox = control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,OUTPUT_BOX);
         ping = control(h,L"BUTTON",L"Ping",WS_TABSTOP|BS_DEFPUSHBUTTON,PING);
-        romButton=control(h,L"BUTTON",L"Перевести в ROM…",WS_TABSTOP,ENTER_ROM);
-        backupButton=control(h,L"BUTTON",L"Сохранить SPI NOR…",WS_TABSTOP,BACKUP);
+        romButton=control(h,L"BUTTON",L"",WS_TABSTOP,ENTER_ROM);
+        backupButton=control(h,L"BUTTON",L"",WS_TABSTOP,BACKUP);
         nandButton=control(h,L"BUTTON",L"ID NAND…",WS_TABSTOP,NAND_ID);
         hint = control(h,L"STATIC",L"",0,0);
-        pong = control(h,L"STATIC",L"Pong   ·   нажмите на отчёт, чтобы скопировать",0,0);
+        pong = control(h,L"STATIC",L"",0,0);
         details = control(h,L"EDIT",L"",ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_BORDER|WS_TABSTOP,RESULT);
         editProc = (WNDPROC)SetWindowLongPtrW(details,GWLP_WNDPROC,(LONG_PTR)edit);
+        languageBox=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,LANGUAGE_BOX);
+        SendMessageW(languageBox,CB_ADDSTRING,0,(LPARAM)L"En");
+        SendMessageW(languageBox,CB_ADDSTRING,0,(LPARAM)L"Ru");
+        DWORD saved=0, size=sizeof saved;
+        uiEnglish=RegGetValueW(HKEY_CURRENT_USER,settingsKey,L"English",RRF_RT_REG_DWORD,NULL,&saved,&size)==ERROR_SUCCESS
+            ? saved!=0 : PRIMARYLANGID(GetUserDefaultUILanguage())!=LANG_RUSSIAN;
+        SendMessageW(languageBox,CB_SETCURSEL,uiEnglish?0:1,0);
+        applyLanguage();
         ShowWindow(pong,SW_HIDE); ShowWindow(details,SW_HIDE);
         midi_catalog_refresh();
         fill(inBox,TRUE); fill(outBox,FALSE);
@@ -541,7 +563,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         startPortScan(h);
         ready();
-        if (!busy && standaloneRom) SetWindowTextW(hint,L"Обнаружен ROM. Можно сохранить SPI NOR.");
+        if (!busy && standaloneRom) SetWindowTextW(hint,UI_TEXT(L"Обнаружен ROM. Можно сохранить SPI NOR.", L"ROM detected. You can save a SPI NOR backup."));
         return 0;
     }
     case WM_GETMINMAXINFO:
@@ -554,6 +576,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         MoveWindow(romButton,124,79,160,32,TRUE);
         MoveWindow(backupButton,296,79,166,32,TRUE);
         MoveWindow(nandButton,470,79,100,32,TRUE);
+        MoveWindow(languageBox,width-74,83,56,96,TRUE);
         MoveWindow(hint,18,123,width-36,38,TRUE); MoveWindow(pong,18,164,width-36,22,TRUE);
         MoveWindow(details,18,190,width-36,max(30,HIWORD(lp)-210),TRUE);
         return 0;
@@ -617,12 +640,22 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (portsPending) SetTimer(h,PORT_CHANGE_TIMER,800,NULL);
         EnableWindow(inBox,TRUE); EnableWindow(outBox,TRUE);
         ready();
-        if (canBackup && standaloneRom) SetWindowTextW(hint,L"Обнаружен ROM. Можно сохранить SPI NOR.");
+        if (canBackup && standaloneRom) SetWindowTextW(hint,UI_TEXT(L"Обнаружен ROM. Можно сохранить SPI NOR.", L"ROM detected. You can save a SPI NOR backup."));
         return 0;
     }
     case WM_COMMAND:
         if (busy) break;
         switch (LOWORD(wp)) {
+        case LANGUAGE_BOX:
+            if (HIWORD(wp)==CBN_SELCHANGE) {
+                uiEnglish=SendMessageW(languageBox,CB_GETCURSEL,0,0)==0;
+                DWORD saved=uiEnglish;
+                RegSetKeyValueW(HKEY_CURRENT_USER,settingsKey,L"English",REG_DWORD,&saved,sizeof saved);
+                applyLanguage();
+                ready();
+                if (canBackup && standaloneRom) SetWindowTextW(hint,UI_TEXT(L"Обнаружен ROM. Можно сохранить SPI NOR.", L"ROM detected. You can save a SPI NOR backup."));
+            }
+            return 0;
         case INPUT_BOX: case OUTPUT_BOX:
             if (HIWORD(wp)==CBN_SELCHANGE) {
                 canBackup=FALSE;
@@ -641,67 +674,69 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             nandTask=LOWORD(wp)==NAND_ID;
             if (nandTask) {
                 WCHAR note[300];
-                StringCchPrintfW(note,ARRAYSIZE(note),L"На порту %lu подключён Lost Tempo 2? Зонд использует разводку PC2–PC5 этой педали.",verified.port);
-                if (MessageBoxW(h,note,L"ID внешней NAND",MB_YESNO|MB_DEFBUTTON2)!=IDYES) return 0;
+                StringCchPrintfW(note,ARRAYSIZE(note),UI_TEXT(L"На порту %lu подключён Lost Tempo 2? Зонд использует разводку PC2–PC5 этой педали.", L"Is Lost Tempo 2 connected to port %lu? The probe uses this pedal's PC2–PC5 pinout."),verified.port);
+                if (MessageBoxW(h,note,UI_TEXT(L"ID внешней NAND", L"External NAND ID"),MB_YESNO|MB_DEFBUTTON2)!=IDYES) return 0;
             } else {
             if (standaloneRom) {
                 WCHAR message[320];
-                StringCchPrintfW(message,ARRAYSIZE(message),L"Обнаружен %ls в ROM, порт хаба %lu.\n%ls\nЗагрузить MFLRRO1 в RAM и прочитать SPI NOR?",backupFamily(),verified.port,verified.instance);
-                if (MessageBoxW(h,message,L"Снимок SPI NOR",MB_YESNO|MB_DEFBUTTON2)!=IDYES) return 0;
+                StringCchPrintfW(message,ARRAYSIZE(message),UI_TEXT(L"Обнаружен %ls в ROM, порт хаба %lu.\n%ls\nЗагрузить MFLRRO1 в RAM и прочитать SPI NOR?", L"Detected %ls in ROM mode on hub port %lu.\n%ls\nLoad MFLRRO1 into RAM and read SPI NOR?"),backupFamily(),verified.port,verified.instance);
+                if (MessageBoxW(h,message,UI_TEXT(L"Снимок SPI NOR", L"SPI NOR backup"),MB_YESNO|MB_DEFBUTTON2)!=IDYES) return 0;
             }
             SYSTEMTIME now; GetLocalTime(&now);
             StringCchPrintfW(backupPath,ARRAYSIZE(backupPath),L"%ls-%04u%02u%02u-%02u%02u%02u.bin",backupFamily(),now.wYear,now.wMonth,now.wDay,now.wHour,now.wMinute,now.wSecond);
             OPENFILENAMEW save={.lStructSize=sizeof save,.hwndOwner=h,.lpstrFile=backupPath,.nMaxFile=ARRAYSIZE(backupPath),
-                .lpstrDefExt=L"bin",.lpstrFilter=L"Образ SPI NOR (*.bin)\0*.bin\0",.lpstrTitle=L"Сохранить дважды проверенный образ SPI NOR",
+                .lpstrDefExt=L"bin",.lpstrFilter=UI_TEXT(L"Образ SPI NOR (*.bin)\0*.bin\0", L"SPI NOR image (*.bin)\0*.bin\0"),.lpstrTitle=UI_TEXT(L"Сохранить дважды проверенный образ SPI NOR", L"Save verified SPI NOR image"),
                 .Flags=OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER|OFN_NOTESTFILECREATE};
             WCHAR selectionNote[1280];
             if (!GetSaveFileNameW(&save)) {
                 DWORD error=CommDlgExtendedError();
                 if (error) {
-                    StringCchPrintfW(selectionNote,ARRAYSIZE(selectionNote),L"Ошибка выбора файла (0x%08lX). Чтение SPI NOR не началось.",error);
+                    StringCchPrintfW(selectionNote,ARRAYSIZE(selectionNote),UI_TEXT(L"Ошибка выбора файла (0x%08lX). Чтение SPI NOR не началось.", L"File selection failed (0x%08lX). The SPI NOR read did not start."),error);
                     fileSelectionReport(selectionNote);
                 }
                 return 0;
             }
             if (GetFileAttributesW(backupPath)!=INVALID_FILE_ATTRIBUTES) {
-                StringCchPrintfW(selectionNote,ARRAYSIZE(selectionNote),L"Файл уже существует: %ls\r\nЧтение SPI NOR не началось. Выберите новое имя.",backupPath);
+                StringCchPrintfW(selectionNote,ARRAYSIZE(selectionNote),UI_TEXT(L"Файл уже существует: %ls\r\nЧтение SPI NOR не началось. Выберите новое имя.", L"File already exists: %ls\r\nThe SPI NOR read did not start. Choose a new name."),backupPath);
                 fileSelectionReport(selectionNote);
-                MessageBoxW(h,L"Файл уже существует. Выберите новое имя.",L"Снимок SPI NOR",MB_OK); return 0;
+                MessageBoxW(h,UI_TEXT(L"Файл уже существует. Выберите новое имя.", L"File already exists. Choose a new name."),UI_TEXT(L"Снимок SPI NOR", L"SPI NOR backup"),MB_OK); return 0;
             }
-            StringCchPrintfW(selectionNote,ARRAYSIZE(selectionNote),L"Выбран файл: %ls\r\nПодключение к SCSI-тому %ls…",backupPath,backupFamily());
+            StringCchPrintfW(selectionNote,ARRAYSIZE(selectionNote),UI_TEXT(L"Выбран файл: %ls\r\nПодключение к SCSI-тому %ls…", L"Selected file: %ls\r\nConnecting to the %ls SCSI volume…"),backupPath,backupFamily());
             fileSelectionReport(selectionNote);
             }
             busy=TRUE; backupTask=TRUE; canBackup=FALSE; romReport[0]=0;
+            EnableWindow(languageBox,FALSE);
             EnableWindow(nandButton,FALSE);
             EnableWindow(backupButton,FALSE); EnableWindow(romButton,FALSE); EnableWindow(ping,FALSE);
             EnableWindow(inBox,FALSE); EnableWindow(outBox,FALSE);
-            SetWindowTextW(hint,nandTask?L"Опрос NAND Lost Tempo 2…":backupPid==0x8057?L"Подключение к WL82 и загрузка MFLRRO1…":L"Подключение к BR25 UBOOT и загрузка MFLRRO1 в RAM…");
+            SetWindowTextW(hint,nandTask?UI_TEXT(L"Опрос NAND Lost Tempo 2…", L"Probing Lost Tempo 2 NAND…"):backupPid==0x8057?UI_TEXT(L"Подключение к WL82 и загрузка MFLRRO1…", L"Connecting to WL82 and loading MFLRRO1…"):UI_TEXT(L"Подключение к BR25 UBOOT и загрузка MFLRRO1 в RAM…", L"Connecting to BR25 UBOOT and loading MFLRRO1 into RAM…"));
             uintptr_t t=_beginthreadex(NULL,0,backupWorker,h,0,NULL);
-            if (t) CloseHandle((HANDLE)t); else PostMessageW(h,DONE,0,(LPARAM)"Не удалось запустить чтение.");
+            if (t) CloseHandle((HANDLE)t); else PostMessageW(h,DONE,0,(LPARAM)UI_TEXT("Не удалось запустить чтение.", "Could not start the read."));
             return 0;
         }
         case ENTER_ROM: case PING: {
             if (!selection(inBox,&input) || !selection(outBox,&output)) return 0;
             romTask=LOWORD(wp)==ENTER_ROM;
-            if (romTask && (!canEnter || MessageBoxW(h,L"Педаль получит запрос перезапуска в Mask ROM. Звук может прерваться. Для возврата в обычный режим отключите USB и питание, затем включите педаль снова. Продолжить?",L"Переход в ROM",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)) return 0;
+            if (romTask && (!canEnter || MessageBoxW(h,UI_TEXT(L"Педаль получит запрос перезапуска в Mask ROM. Звук может прерваться. Для возврата в обычный режим отключите USB и питание, затем включите педаль снова. Продолжить?", L"Restart the device in Mask ROM? Audio may stop. To return to normal mode, disconnect USB and power, then power the device back on."),UI_TEXT(L"Переход в ROM", L"Enter ROM"),MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)) return 0;
             canEnter=FALSE; canBackup=FALSE; standaloneRom=FALSE; backupTask=FALSE; romReport[0]=0;
             EnableWindow(backupButton,FALSE);
             EnableWindow(nandButton,FALSE);
             if (!romTask) usbReport[0]=0;
             busy = TRUE;
+            EnableWindow(languageBox,FALSE);
             EnableWindow(romButton,FALSE);
             EnableWindow(inBox,FALSE); EnableWindow(outBox,FALSE); EnableWindow(ping,FALSE);
             ShowWindow(pong,SW_HIDE); ShowWindow(details,SW_HIDE);
-            SetWindowTextW(hint,romTask?L"Ожидаем повторного подключения на том же порту USB…":L"Ожидание ответа…");
+            SetWindowTextW(hint,romTask?UI_TEXT(L"Ожидаем повторного подключения на том же порту USB…", L"Waiting for the device to reconnect on the same USB port…"):UI_TEXT(L"Ожидание ответа…", L"Waiting for a reply…"));
             uintptr_t t = _beginthreadex(NULL,0,worker,h,0,NULL);
             if (t) CloseHandle((HANDLE)t);
-            else PostMessageW(h,DONE,0,(LPARAM)"Не удалось запустить MIDI-опрос.");
+            else PostMessageW(h,DONE,0,(LPARAM)UI_TEXT("Не удалось запустить MIDI-опрос.", "Could not start the MIDI query."));
             return 0;
         }}
         break;
     case BACKUP_PROGRESS: {
         WCHAR msg[100];
-        StringCchPrintfW(msg,ARRAYSIZE(msg),L"Чтение SPI NOR · проход %u из 2 · %u%%",(unsigned)wp,(unsigned)lp);
+        StringCchPrintfW(msg,ARRAYSIZE(msg),UI_TEXT(L"Чтение SPI NOR · проход %u из 2 · %u%%", L"Reading SPI NOR · pass %u of 2 · %u%%"),(unsigned)wp,(unsigned)lp);
         SetWindowTextW(hint,msg); return 0;
     }
     case DONE: {
@@ -710,7 +745,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         WCHAR body[16385];
         MultiByteToWideChar(CP_UTF8,0,(const char*)lp,-1,body,16385);
         if (romTask || backupTask) {
-            if (backupTask && standaloneRom) StringCchPrintfW(result,ARRAYSIZE(result),L"%ls ROM · %ls · порт %lu",backupFamily(),verified.instance,verified.port);
+            if (backupTask && standaloneRom) StringCchPrintfW(result,ARRAYSIZE(result),UI_TEXT(L"%ls ROM · %ls · порт %lu", L"%ls ROM · %ls · port %lu"),backupFamily(),verified.instance,verified.port);
             StringCchCatW(result,ARRAYSIZE(result),L"\r\n\r\n");
             StringCchCatW(result,ARRAYSIZE(result),romReport[0]?romReport:body);
         } else StringCchPrintfW(result,ARRAYSIZE(result),L"MIDI IN   %ls\r\nMIDI OUT  %ls\r\n%ls\r\n%ls",input.name,output.name,usbReport,body);

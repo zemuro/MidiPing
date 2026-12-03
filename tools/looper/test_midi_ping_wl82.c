@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "midi_ping_window.c"
+void midi_set_english(int enabled) { (void)enabled; }
 
 static unsigned launches, reads, resets, closes;
 static BOOL corrupt;
@@ -73,6 +74,20 @@ static void checkPortChanges(void) {
     inBox=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST,INPUT_BOX);
     outBox=control(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST,OUTPUT_BOX);
     assert(inBox && outBox);
+    backupButton=control(h,L"BUTTON",L"",0,BACKUP);
+    WCHAR caption[64];
+    uiEnglish=TRUE;
+    applyLanguage();
+    GetWindowTextW(backupButton,caption,ARRAYSIZE(caption));
+    assert(!wcscmp(caption,L"Save SPI NOR…"));
+    romReport[0]=0;
+    appendReturnResult(TRUE,"ASCII  TEST_001",121);
+    assert(wcsstr(romReport,L"Identifier: TEST_001") && wcsstr(romReport,L"result code 121"));
+    romReport[0]=0;
+    uiEnglish=FALSE;
+    applyLanguage();
+    GetWindowTextW(backupButton,caption,ARRAYSIZE(caption));
+    assert(!wcscmp(caption,L"Сохранить SPI NOR…"));
     UINT initial=enumerations;
     portLocation=fakeLocation;
     simulatedPorts=2;

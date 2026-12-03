@@ -43,16 +43,16 @@ static DWORD probeNand(Exchange io,void *ctx,Snapshot *image,DWORD raw[2]) {
     DWORD e=io(ctx,inquiry,6,reply,36,FALSE);
     if (e) return e;
     if (memcmp(reply+8,"BR25    ",8) || memcmp(reply+16,"UBOOT1.00       ",16)) return ERROR_BAD_DEVICE;
-    image->stage=L"Загрузка зонда Lost Tempo 2";
+    image->stage=UI_TEXT(L"Загрузка зонда Lost Tempo 2", L"Loading the Lost Tempo 2 probe");
     memcpy(block,br25_nand_probe,sizeof block);
     requestCode(cmd,0xfb06); addressLength(cmd+2,0x12000,sizeof block);
     WORD crc=blockCrc(block,sizeof block);
     cmd[8]=0; cmd[9]=(BYTE)crc; cmd[10]=(BYTE)(crc>>8);
     if ((e=io(ctx,cmd,16,block,sizeof block,TRUE))) return e;
-    image->stage=L"Опрос внешней NAND";
+    image->stage=UI_TEXT(L"Опрос внешней NAND", L"Probing external NAND");
     requestCode(cmd,0xfb08); addressLength(cmd+2,0x12000,0);
     if ((e=response(io,ctx,cmd,reply))) return e;
-    image->stage=L"Чтение результата зонда";
+    image->stage=UI_TEXT(L"Чтение результата зонда", L"Reading the probe result");
     requestCode(cmd,0xfd07); addressLength(cmd+2,0x12180,12);
     if ((e=io(ctx,cmd,16,reply,12,FALSE))) return e;
     if (memcmp(reply,"DNAN",4) && memcmp(reply,"YSUB",4))
@@ -62,25 +62,25 @@ static DWORD probeNand(Exchange io,void *ctx,Snapshot *image,DWORD raw[2]) {
     image->nandFinished=TRUE;
     memcpy(raw,reply+4,8);
     image->id=raw[0]&0xffff;
-    image->stage=L"Проверка двух ответов NAND";
+    image->stage=UI_TEXT(L"Проверка двух ответов NAND", L"Checking both NAND replies");
     if (image->id!=(raw[1]&0xffff) || !(image->id>>8) || (image->id>>8)==255) return ERROR_INVALID_DATA;
     return 0;
 }
 static DWORD readNorTwice(Exchange io,void *ctx,Progress notify,void *ui,Snapshot *image) {
     BYTE cmd[16],reply[36],buffer[4096];
     DWORD e;
-    image->stage=L"SCSI FC0A · запрос JEDEC";
+    image->stage=UI_TEXT(L"SCSI FC0A · запрос JEDEC", L"SCSI FC0A · requesting JEDEC ID");
     requestCode(cmd,0xfc0a);
     if ((e=io(ctx,cmd,16,reply,16,FALSE))) return e;
     memcpy(image->jedecReply,reply,16);
     image->gotJedecReply=TRUE;
-    image->stage=L"Проверка ответа JEDEC";
+    image->stage=UI_TEXT(L"Проверка ответа JEDEC", L"Checking the JEDEC reply");
     if (memcmp(cmd,reply,2)) return ERROR_INVALID_DATA;
     if (reply[2]!=3 || reply[7]!=0 || !reply[6] || reply[6]==255 ||
         reply[4]<0x10 || reply[4]>0x18) return ERROR_NOT_SUPPORTED;
     image->id=((DWORD)reply[6]<<16)|((DWORD)reply[5]<<8)|reply[4];
     image->size=1u<<reply[4];
-    image->stage=L"SCSI FC14 · запрос размера блока";
+    image->stage=UI_TEXT(L"SCSI FC14 · запрос размера блока", L"SCSI FC14 · requesting block size");
     requestCode(cmd,0xfc14);
     if ((e=response(io,ctx,cmd,reply))) return e;
     DWORD block=((DWORD)reply[2]<<24)|((DWORD)reply[3]<<16)|((DWORD)reply[4]<<8)|reply[5];
@@ -89,7 +89,7 @@ static DWORD readNorTwice(Exchange io,void *ctx,Progress notify,void *ui,Snapsho
     image->bytes=malloc(image->size);
     if (!image->bytes) return ERROR_OUTOFMEMORY;
     for (unsigned pass=1;pass<=2;pass++) {
-        image->stage=pass==1?L"Чтение SPI NOR":L"Повторное чтение SPI NOR";
+        image->stage=pass==1?UI_TEXT(L"Чтение SPI NOR", L"Reading SPI NOR"):UI_TEXT(L"Повторное чтение SPI NOR", L"Reading SPI NOR again");
         unsigned last=101;
         for (DWORD off=0;off<image->size;) {
             WORD n=(WORD)min(block,image->size-off);
@@ -111,7 +111,7 @@ static DWORD launchBr25Mflr(Exchange io,void *ctx,Snapshot *image,char version[8
     DWORD e=io(ctx,inquiry,6,reply,36,FALSE);
     if (e) return e;
     if (memcmp(reply+8,"BR25    ",8) || memcmp(reply+16,"UBOOT1.00       ",16)) return ERROR_BAD_DEVICE;
-    image->stage=L"Загрузка MFLR в RAM";
+    image->stage=UI_TEXT(L"Загрузка MFLR в RAM", L"Loading MFLR into RAM");
     size_t length=(uintptr_t)br25_mflr_loader_end-(uintptr_t)br25_mflr_loader;
     if (!length || length>0x8000 || (length%512)) return ERROR_INVALID_DATA;
     for (unsigned off=0;off<length;off+=512) {
@@ -122,7 +122,7 @@ static DWORD launchBr25Mflr(Exchange io,void *ctx,Snapshot *image,char version[8
     }
     requestCode(cmd,0xfb08); addressLength(cmd+2,0x12000,1);
     if ((e=response(io,ctx,cmd,reply))) return e;
-    image->stage=L"Проверка версии MFLR";
+    image->stage=UI_TEXT(L"Проверка версии MFLR", L"Checking the MFLR version");
     requestCode(cmd,0xfc40);
     if ((e=response(io,ctx,cmd,reply))) return e;
     DWORD entry=((DWORD)reply[10]<<24)|((DWORD)reply[11]<<16)|((DWORD)reply[12]<<8)|reply[13];
@@ -153,14 +153,14 @@ static DWORD backupNorMflrAndRunApp(Exchange io,void *ctx,Progress notify,void *
     memset(status,0,sizeof *status);
     DWORD e=captureNorMflr(io,ctx,notify,ui,image,version);
     if (e) return e;
-    image->stage=L"Сохранение и проверка копии на диске";
+    image->stage=UI_TEXT(L"Сохранение и проверка копии на диске", L"Saving and verifying the backup on disk");
     e=publishSnapshot(path,image);
     if (e) { status->saveError=e; return e; }
     status->saved=TRUE;
-    image->stage=L"Перезапуск приложения (RUN_APP)";
+    image->stage=UI_TEXT(L"Перезапуск приложения (RUN_APP)", L"Restarting the application (RUN_APP)");
     status->resetError=runAppMflr(io,ctx,&status->resetSent);
     if (pingApp) {
-        image->stage=L"Подтверждение приложения по MIDI Ping";
+        image->stage=UI_TEXT(L"Подтверждение приложения по MIDI Ping", L"Confirming the application with MIDI Ping");
         status->pingError=pingApp(pingCtx);
         status->appConfirmed=(status->pingError==0);
     }

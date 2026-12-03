@@ -10,13 +10,15 @@
 
 extern const char *midi_ping(unsigned, unsigned);
 extern int midi_named_identity(void);
+extern void midi_set_english(int);
 int midi_verify_output(void) { return 0; }
 int midi_match_disk(void *ctx, uint32_t node) { (void)ctx; (void)node; return 0; }
 
 int run_window(void) {
     for (int i = 0; i < 2; ++i) {
+        midi_set_english(i);
         const char *report = midi_ping(UINT32_MAX, UINT32_MAX);
-        if (!strstr(report, "PortMissing") || midi_named_identity()) {
+        if (!strstr(report, i ? "MIDI error (PortMissing)" : "Ошибка MIDI (PortMissing)") || midi_named_identity()) {
             fprintf(stderr, "Unexpected worker report: %s\n", report);
             return 1;
         }
