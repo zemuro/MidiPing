@@ -45,5 +45,5 @@ $bin = Get-Item "$out/br25-mflr-ro1.bin"
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $bin.FullName).Hash.ToLowerInvariant()
 Write-Output ("Built: {0} ({1} bytes) sha256={2}" -f $bin.FullName, $bin.Length, $hash)
 
-py -3.10 "$PSScriptRoot/pack_mflr.py"
+python "$PSScriptRoot/pack_mflr.py"
 if ($LASTEXITCODE) { throw 'pack_mflr.py failed' }
