@@ -16,23 +16,22 @@ Download the Windows x64 ZIP from [GitHub Releases](https://github.com/zemuro/Mi
 
 #### Compatibility
 
-**Identification and firmware backup · M-VAVE**<br>
-Models in **bold** have a reported successful MidiPing backup. The other models are listed by processor family and await a MidiPing backup test.
+| Platform | Features | Tested | Awaiting verification |
+| :--- | :--- | :--- | :--- |
+| **JieLi WL82** (AC791N) | Ping + SPI NOR backup | FM-1, SMK-37 Elite, Elemental | Mini Universe, SMK-37 Pro, MKE-P37, STARRYKEY-37 PLAY, Elemental Pro, Galaxia, BlackBox, Pocket AMP, SP100, TANK-G, TANK-Gv2, TANK-B, TANK-Bv2 |
+| **JieLi BR25** (AC636N, AC696N) | Ping + SPI NOR backup | SMC-PAD Pro, Lost Tempo II¹ | — |
+| **GigaDevice GD32F103** | Ping only | Ammoon AP-09, Rowin LEF-332² | — |
 
-* JieLi WL82 (AC791N) — **FM-1**, **SMK-37 Elite**, **Elemental**, Mini Universe, SMK-37 Pro, MKE-P37, STARRYKEY-37 PLAY, Elemental Pro, Galaxia, BlackBox, Pocket AMP, SP100, TANK-G, TANK-Gv2, TANK-B, TANK-Bv2.
-* JieLi BR25 (includes AC636N and AC696N) — **SMC-PAD Pro**, **Lost Tempo II**. The Lost Tempo II backup was made with an earlier MidiPing build using the stock loader.
-
-**Identification only**
-
-* GigaDevice GD32F103 — Ammoon AP-09, Rowin LEF-332 and compatible FAME, Donner and Harley Benton Mini Looper pedals. This applies to USB MIDI revisions with the `DFU-Midi` interface.
+¹ Lost Tempo II was backed up with an earlier MidiPing build using the stock loader.<br>
+² Compatible FAME, Donner and Harley Benton Mini Looper pedals with the `DFU-Midi` interface also support Ping.
 
 #### Instructions
 
 1. Connect the device and open `MidiPing.exe`. MidiPing looks for a recognized reply and selects the input and output belonging to the same device. Click **Ping** to see the model identifier and USB details. The port lists update automatically when you connect or disconnect a device.
-2. To back up the flash, click **Enter ROM…**. This temporarily interrupts normal operation. When the device reappears on the same USB port in recovery mode, click **Save SPI NOR…** and choose a new filename.
+2. Click **Enter ROM…** to start a backup. This temporarily interrupts normal operation. When the device reappears on the same USB port in recovery mode, click **Save SPI NOR…** and choose a new filename.
 3. MidiPing reads the flash twice, checks that both reads and the saved file match, and displays the SHA-256 hash. It then uses MIDI Ping to check whether the device has returned to normal mode. If the device stays in recovery mode, unplug and reconnect USB. If it has a separate power supply, disconnect that too before powering it back on. Click the report to copy it.
 
-On Lost Tempo II, **NAND ID…** identifies the separate NAND chip after you confirm the board model. The firmware backup reads SPI NOR.
+> **Lost Tempo II:** **NAND ID…** identifies the separate NAND chip after you confirm the board model. The firmware backup reads SPI NOR.
 
 ### Building from source
 
@@ -60,7 +59,7 @@ MidiPing code is licensed under [MIT](LICENSE). MidiPing documentation is licens
 
 <a name="русский"></a>
 
-# <img src="docs/assets/midiping.png" width="96" align="left" alt=""> MidiPing<br><sub>Идентификация USB-MIDI-устройств и резервное копирование прошивок</sub><br clear="left">
+# <img src="docs/assets/midiping.png" width="96" align="left" alt=""> MidiPing<br><sub><sub>Идентификация USB-MIDI-устройств и резервное копирование прошивок</sub></sub><br clear="left">
 
 [English](#english) / [Русский](#русский)
 
@@ -76,23 +75,22 @@ MidiPing работает в Windows x64. Переключатель **En / Ru**
 
 #### Совместимость
 
-**Идентификация и резервное копирование прошивки · M-VAVE**<br>
-**Жирным** выделены модели, с которых удалось снять резервную копию через MidiPing. Для остальных установлено семейство процессора, а бэкап через MidiPing ещё предстоит проверить.
+| Платформа | Возможности | Проверено | Ожидают проверки |
+| :--- | :--- | :--- | :--- |
+| **JieLi WL82** (AC791N) | Ping + бэкап SPI NOR | FM-1, SMK-37 Elite, Elemental | Mini Universe, SMK-37 Pro, MKE-P37, STARRYKEY-37 PLAY, Elemental Pro, Galaxia, BlackBox, Pocket AMP, SP100, TANK-G, TANK-Gv2, TANK-B, TANK-Bv2 |
+| **JieLi BR25** (AC636N, AC696N) | Ping + бэкап SPI NOR | SMC-PAD Pro, Lost Tempo II¹ | — |
+| **GigaDevice GD32F103** | Только Ping | Ammoon AP-09, Rowin LEF-332² | — |
 
-* JieLi WL82 (AC791N) — **FM-1**, **SMK-37 Elite**, **Elemental**, Mini Universe, SMK-37 Pro, MKE-P37, STARRYKEY-37 PLAY, Elemental Pro, Galaxia, BlackBox, Pocket AMP, SP100, TANK-G, TANK-Gv2, TANK-B, TANK-Bv2.
-* JieLi BR25 (в том числе AC636N и AC696N) — **SMC-PAD Pro**, **Lost Tempo II**. На Lost Tempo II копию сняли ранней сборкой MidiPing со штатным загрузчиком.
-
-**Только идентификация**
-
-* GigaDevice GD32F103 — Ammoon AP-09, Rowin LEF-332 и совместимые луперы FAME, Donner и Harley Benton Mini Looper. Поддерживаются ревизии с USB-MIDI-интерфейсом `DFU-Midi`.
+¹ На Lost Tempo II копию сняли ранней сборкой MidiPing со штатным загрузчиком.<br>
+² Ping также поддерживают совместимые луперы FAME, Donner и Harley Benton Mini Looper с интерфейсом `DFU-Midi`.
 
 #### Порядок работы
 
 1. Подключите устройство и запустите `MidiPing.exe`. Программа ищет знакомый ответ и выбирает вход и выход одного физического устройства. Кнопка **Ping** показывает идентификатор модели и отчёт USB. При подключении и отключении устройств списки обновляются автоматически.
-2. Для резервной копии выберите **Перевести в ROM…**. Устройство временно прервёт обычную работу. Когда оно появится на том же порту USB в режиме recovery, нажмите **Сохранить SPI NOR…** и выберите новое имя файла.
+2. Нажмите **Перевести в ROM…**, чтобы начать резервное копирование. Устройство временно прервёт обычную работу. Когда оно появится на том же порту USB в режиме восстановления, нажмите **Сохранить SPI NOR…** и выберите новое имя файла.
 3. MidiPing дважды читает NOR, сверяет данные и сохранённый файл, показывает SHA-256 и проверяет возврат устройства по MIDI Ping. Если устройство осталось в режиме восстановления, переподключите USB. Если есть отдельный блок питания, отключите и его, затем снова включите устройство. Нажмите на отчёт, чтобы скопировать его.
 
-На Lost Tempo II кнопка **ID NAND…** позволяет определить отдельную микросхему NAND после подтверждения модели платы. При резервном копировании прошивки читается SPI NOR.
+> У **Lost Tempo II** есть отдельная микросхема NAND. Кнопка **ID NAND…** позволяет узнать её идентификатор после подтверждения модели платы. Резервная копия прошивки считывается из SPI NOR.
 
 ### Сборка из исходников
 
@@ -112,7 +110,7 @@ $env:JL_TOOLCHAIN = 'C:\JL\pi32\bin'
 
 ### Исходники и лицензии
 
-* `tools/looper/` — окно Win32, MIDI Ping, работа с recovery, ресурсы и тесты.
+* `tools/looper/` — окно Win32, MIDI Ping, работа с режимом восстановления, ресурсы и тесты.
 * `tools/br25_mflr/` и `tools/wl82_mflr/` — целевые реализации и сборка RAM-загрузчиков.
 * `external/` — включённые зависимости. Версии, изменения и лицензии указаны в [THIRD_PARTY.md](THIRD_PARTY.md).
 

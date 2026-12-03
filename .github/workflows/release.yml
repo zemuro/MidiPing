@@ -22,7 +22,13 @@ jobs:
       - name: Build and test
         shell: pwsh
         run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $env:MIDIPING_VERSION = $env:GITHUB_REF_NAME.Substring(1)
+          }
           ./build.ps1
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and (Get-Item out/midi_ping/MidiPing.exe).VersionInfo.ProductVersion -cne $env:MIDIPING_VERSION) {
+            throw 'Executable version does not match the release tag'
+          }
           ./test.ps1
       - name: Package Windows x64
         shell: pwsh
@@ -36,15 +42,16 @@ jobs:
             Copy-Item "external/$project/LICENSE" $notice
           }
           Copy-Item external/m-bootloader/NOTICE.md "$dir/external/m-bootloader/"
-          Compress-Archive -Path "$dir/*" -DestinationPath dist/MidiPing-windows-x64.zip
-          $hash = (Get-FileHash dist/MidiPing-windows-x64.zip).Hash.ToLowerInvariant()
-          "$hash  MidiPing-windows-x64.zip" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          $archive = if ($env:GITHUB_REF_TYPE -eq 'tag') { "MidiPing-$($env:GITHUB_REF_NAME.Substring(1))-windows-x64.zip" } else { 'MidiPing-windows-x64.zip' }
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/$archive"
+          $hash = (Get-FileHash "dist/$archive").Hash.ToLowerInvariant()
+          "$hash  $archive" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MidiPing-windows-x64
           if-no-files-found: error
           path: |
-            dist/MidiPing-windows-x64.zip
+            dist/*.zip
             dist/SHA256SUMS.txt
 
   publish:
@@ -63,4 +70,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           sha256sum --check SHA256SUMS.txt
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes MidiPing-windows-x64.zip SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "MidiPing-${TAG#v}-windows-x64.zip" SHA256SUMS.txt

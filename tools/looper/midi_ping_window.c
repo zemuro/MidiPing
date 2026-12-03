@@ -104,8 +104,15 @@ static void ready(void) {
     EnableWindow(ping, ok && !busy);
     EnableWindow(romButton, ok && canEnter && !busy);
     EnableWindow(backupButton,canBackup && !busy);
-    EnableWindow(nandButton,nandAvailable() && !busy);
-    if (!busy) SetWindowTextW(hint, ok ? L"" : UI_TEXT(L"Подключите педаль и выберите её вход и выход.", L"Connect the device and select its MIDI input and output."));
+    BOOL showNand=nandAvailable();
+    ShowWindow(nandButton,showNand ? SW_SHOWNA : SW_HIDE);
+    EnableWindow(nandButton,showNand && !busy);
+    if (busy) return;
+    if (canBackup) {
+        WCHAR status[96];
+        StringCchPrintfW(status,ARRAYSIZE(status),UI_TEXT(L"Устройство в Mask ROM (%ls).", L"Device in Mask ROM (%ls)."),backupFamily());
+        SetWindowTextW(hint,status);
+    } else SetWindowTextW(hint, ok ? L"" : UI_TEXT(L"Подключите педаль и выберите её вход и выход.", L"Connect the device and select its MIDI input and output."));
 }
 
 static BOOL resolvePair(UsbPort *p) {
@@ -563,7 +570,6 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         startPortScan(h);
         ready();
-        if (!busy && standaloneRom) SetWindowTextW(hint,UI_TEXT(L"Обнаружен ROM. Можно сохранить SPI NOR.", L"ROM detected. You can save a SPI NOR backup."));
         return 0;
     }
     case WM_GETMINMAXINFO:
@@ -640,7 +646,6 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (portsPending) SetTimer(h,PORT_CHANGE_TIMER,800,NULL);
         EnableWindow(inBox,TRUE); EnableWindow(outBox,TRUE);
         ready();
-        if (canBackup && standaloneRom) SetWindowTextW(hint,UI_TEXT(L"Обнаружен ROM. Можно сохранить SPI NOR.", L"ROM detected. You can save a SPI NOR backup."));
         return 0;
     }
     case WM_COMMAND:
@@ -653,7 +658,6 @@ static LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 RegSetKeyValueW(HKEY_CURRENT_USER,settingsKey,L"English",REG_DWORD,&saved,sizeof saved);
                 applyLanguage();
                 ready();
-                if (canBackup && standaloneRom) SetWindowTextW(hint,UI_TEXT(L"Обнаружен ROM. Можно сохранить SPI NOR.", L"ROM detected. You can save a SPI NOR backup."));
             }
             return 0;
         case INPUT_BOX: case OUTPUT_BOX:

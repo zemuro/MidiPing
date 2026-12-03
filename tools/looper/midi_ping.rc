@@ -1,1 +1,26 @@
 1 ICON "midi_ping.ico"
+
+#ifdef MIDI_VERSION
+#define STRINGIFY_INNER(value) #value
+#define STRINGIFY(value) STRINGIFY_INNER(value)
+1 VERSIONINFO
+FILEVERSION MIDI_MAJOR,MIDI_MINOR,MIDI_PATCH,0
+PRODUCTVERSION MIDI_MAJOR,MIDI_MINOR,MIDI_PATCH,0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductName", "MidiPing"
+            VALUE "FileVersion", STRINGIFY(MIDI_VERSION)
+            VALUE "ProductVersion", STRINGIFY(MIDI_VERSION)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
+#endif

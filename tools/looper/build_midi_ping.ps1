@@ -28,7 +28,14 @@ try {
     $payloadObject = Join-Path $dest.FullName 'payloads.o'
     & $Zig cc -target x86_64-windows-gnu "-DMIDIPING_PAYLOADS_$($hashes -join '_')=1" -c "$PSScriptRoot/midi_ping_br25.S" -o $payloadObject
     if ($LASTEXITCODE) { throw 'Payload assembly failed' }
-    & $Zig build-exe "$PSScriptRoot/midi_ping_window.c" $payloadObject "$PSScriptRoot/midi_ping.rc" -lc -lwinmm -luser32 -lgdi32 -lcfgmgr32 -lsetupapi -lcomdlg32 -ladvapi32 -target x86_64-windows-gnu -mcpu baseline -O ReleaseSmall --dep feribot "-Mroot=$PSScriptRoot/midi_ping.zig" -target x86_64-windows-gnu -mcpu baseline -O ReleaseSmall "-Mferibot=$connectors" --subsystem windows "-femit-bin=$exe"
+    $versionFlags = @()
+    if ($env:MIDIPING_VERSION) {
+        if ($env:MIDIPING_VERSION -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected version major.minor.patch' }
+        $version = [version]$env:MIDIPING_VERSION
+        if ([Math]::Max($version.Major,[Math]::Max($version.Minor,$version.Build)) -gt 65535) { throw 'Windows version component exceeds 65535' }
+        $versionFlags = '-rcflags', "/DMIDI_VERSION=$env:MIDIPING_VERSION", "/DMIDI_MAJOR=$($version.Major)", "/DMIDI_MINOR=$($version.Minor)", "/DMIDI_PATCH=$($version.Build)", '--'
+    }
+    & $Zig build-exe "$PSScriptRoot/midi_ping_window.c" $payloadObject @versionFlags "$PSScriptRoot/midi_ping.rc" -lc -lwinmm -luser32 -lgdi32 -lcfgmgr32 -lsetupapi -lcomdlg32 -ladvapi32 -target x86_64-windows-gnu -mcpu baseline -O ReleaseSmall --dep feribot "-Mroot=$PSScriptRoot/midi_ping.zig" -target x86_64-windows-gnu -mcpu baseline -O ReleaseSmall "-Mferibot=$connectors" --subsystem windows "-femit-bin=$exe"
     if ($LASTEXITCODE) { throw "Zig exited with $LASTEXITCODE" }
     & $Zig run tools/pack_br25.zig -O ReleaseSmall -- verify $exe @payloads
     if ($LASTEXITCODE) { throw 'Built executable is missing a current RAM payload' }
