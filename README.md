@@ -33,6 +33,8 @@ Download the Windows x64 ZIP from [GitHub Releases](https://github.com/zemuro/Mi
 
 > **Lost Tempo II:** **NAND ID…** identifies the separate NAND chip after you confirm the board model. The firmware backup reads SPI NOR.
 
+<a href="docs/assets/screenshots/fm-1-en.png"><img src="docs/assets/screenshots/fm-1-en.png" width="480" alt="MidiPing confirms the FM-1 firmware backup and return to normal mode."></a>
+
 ### Building from source
 
 You need Windows x64, PowerShell, Zig 0.16.0 and the JieLi pi32v2 toolchain. Install the toolchain and set `JL_TOOLCHAIN` to the directory containing `clang.exe`, `pi32v2-ld.exe`, `pi32v2-lto-wrapper.exe`, `llvm-objcopy.exe` and `llvm-objdump.exe`.
@@ -91,6 +93,8 @@ MidiPing работает в Windows x64. Переключатель **En / Ru**
 3. MidiPing дважды читает NOR, сверяет данные и сохранённый файл, показывает SHA-256 и проверяет возврат устройства по MIDI Ping. Если устройство осталось в режиме восстановления, переподключите USB. Если есть отдельный блок питания, отключите и его, затем снова включите устройство. Нажмите на отчёт, чтобы скопировать его.
 
 > У **Lost Tempo II** есть отдельная микросхема NAND. Кнопка **ID NAND…** позволяет узнать её идентификатор после подтверждения модели платы. Резервная копия прошивки считывается из SPI NOR.
+
+<a href="docs/assets/screenshots/smc-pad-pro-ru.png"><img src="docs/assets/screenshots/smc-pad-pro-ru.png" width="480" alt="MidiPing подтверждает сохранение прошивки SMC-PAD Pro и возврат в штатный режим."></a>
 
 ### Сборка из исходников
 
