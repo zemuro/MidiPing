@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $dir = New-Item -ItemType Directory -Path dist/MidiPing -Force
-          Copy-Item out/midi_ping/MidiPing.exe,README.md,LICENSE,THIRD_PARTY.md $dir
+          Copy-Item out/midi_ping/MidiPing.exe,README.md,ROADMAP.md,LICENSE,THIRD_PARTY.md $dir
           $assets = New-Item -ItemType Directory -Path "$dir/docs/assets" -Force
           Copy-Item docs/assets/midiping.png $assets
           Copy-Item docs/assets/screenshots -Destination $assets -Recurse

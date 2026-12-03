@@ -119,3 +119,5 @@ $env:JL_TOOLCHAIN = 'C:\JL\pi32\bin'
 * `external/` — включённые зависимости. Версии, изменения и лицензии указаны в [THIRD_PARTY.md](THIRD_PARTY.md).
 
 Код MidiPing распространяется по [MIT](LICENSE). Документация MidiPing — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), © 2026 Ruslan Mazavin.
+
+[Roadmap](ROADMAP.md#english) / [Дорожная карта](ROADMAP.md#русский)
