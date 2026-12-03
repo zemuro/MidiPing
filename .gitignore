@@ -1,0 +1,10 @@
+/out/
+/.zig-cache/
+/zig-out/
+__pycache__/
+*.pyc
+*.bin
+*.pcap
+*.pcapng
+*.log
+*.exe

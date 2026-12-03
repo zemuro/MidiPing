@@ -1,0 +1,36 @@
+param([string]$Zig = 'zig', [string]$ExeName = 'MidiPing.exe')
+$ErrorActionPreference = 'Stop'
+$dest = New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot '../../out/midi_ping')
+$exe = Join-Path $dest.FullName $ExeName
+Push-Location "$PSScriptRoot/../.."
+try {
+    py -3.10 tools/wl82_mflr/build_ro_probe.py
+    if ($LASTEXITCODE) { throw 'WL82 loader build failed' }
+    $wl82 = 'out/wl82_mflr/mflr-probe-a.bin'
+    if ((Get-FileHash -LiteralPath $wl82).Hash -ne '43CD513E0F52F893EEEA295B7F1FC01F3FF262E82DFA3F91C8825915FF0344E3') {
+        throw 'Expected the reviewed WL82 MFLRRO1 image'
+    }
+    $tc = if ($env:JL_TOOLCHAIN) { $env:JL_TOOLCHAIN } else { 'C:/JL/pi32/bin' }
+    & "$tc/clang.exe" -target pi32v2 -mcpu=r3 -Os -ffreestanding -fno-builtin -c tools/looper/lost_tempo_nand_id.c -o out/midi_ping/nand.o
+    if ($LASTEXITCODE) { throw "BR25 compile failed" }
+    $relocs = & "$tc/llvm-objdump.exe" -r out/midi_ping/nand.o
+    if ($LASTEXITCODE -or ($relocs -match 'RELOCATION RECORDS')) { throw 'BR25 probe needs linking' }
+    & "$tc/llvm-objcopy.exe" -O binary -j .text out/midi_ping/nand.o out/midi_ping/nand.text
+    if ($LASTEXITCODE) { throw 'BR25 text extraction failed' }
+    py -3.10 tools/looper/pack_nand_probe.py
+    if ($LASTEXITCODE) { throw 'BR25 packaging failed' }
+    & "$PSScriptRoot/../br25_mflr/build.ps1" -Toolchain $tc
+    if ($LASTEXITCODE) { throw 'BR25 MFLR build failed' }
+    $connectors = (Resolve-Path 'external/feribot/src/windows_connectors.zig').Path
+    # Zig's assembler cache does not track the contents of .incbin files.
+    $payloads = @('out/midi_ping/nand.transfer','out/midi_ping/nand.readmask','out/br25_mflr/br25-mflr-ro1.transfer',$wl82)
+    $hashes = foreach ($path in $payloads) { (Get-FileHash -LiteralPath $path).Hash }
+    $payloadObject = Join-Path $dest.FullName 'payloads.o'
+    & $Zig cc -target x86_64-windows-gnu "-DMIDIPING_PAYLOADS_$($hashes -join '_')=1" -c "$PSScriptRoot/midi_ping_br25.S" -o $payloadObject
+    if ($LASTEXITCODE) { throw 'Payload assembly failed' }
+    & $Zig build-exe "$PSScriptRoot/midi_ping_window.c" $payloadObject "$PSScriptRoot/midi_ping.rc" -lc -lwinmm -luser32 -lgdi32 -lcfgmgr32 -lsetupapi -lcomdlg32 -ladvapi32 -target x86_64-windows-gnu -mcpu baseline -O ReleaseSmall --dep feribot "-Mroot=$PSScriptRoot/midi_ping.zig" -target x86_64-windows-gnu -mcpu baseline -O ReleaseSmall "-Mferibot=$connectors" --subsystem windows "-femit-bin=$exe"
+    if ($LASTEXITCODE) { throw "Zig exited with $LASTEXITCODE" }
+    py -3.10 -c "import sys; from pathlib import Path; b=Path(sys.argv[1]).read_bytes(); sys.exit(any(Path(p).read_bytes() not in b for p in sys.argv[2:]))" $exe @payloads
+    if ($LASTEXITCODE) { throw 'Built executable is missing a current RAM payload' }
+} finally { Pop-Location }
+Get-Item -LiteralPath $exe
