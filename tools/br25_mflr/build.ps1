@@ -1,4 +1,4 @@
-param([string]$Toolchain = 'C:/JL/pi32/bin')
+param([string]$Toolchain = 'C:/JL/pi32/bin', [string]$Zig = 'zig')
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path "$PSScriptRoot/../.."
 $out = New-Item -ItemType Directory -Force (Join-Path $repo 'out/br25_mflr')
@@ -45,5 +45,5 @@ $bin = Get-Item "$out/br25-mflr-ro1.bin"
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $bin.FullName).Hash.ToLowerInvariant()
 Write-Output ("Built: {0} ({1} bytes) sha256={2}" -f $bin.FullName, $bin.Length, $hash)
 
-python "$PSScriptRoot/pack_mflr.py"
-if ($LASTEXITCODE) { throw 'pack_mflr.py failed' }
+& $Zig run "$PSScriptRoot/../pack_br25.zig" -O ReleaseSmall -- loader $bin.FullName "$out/br25-mflr-ro1.transfer"
+if ($LASTEXITCODE) { throw 'BR25 loader packaging failed' }

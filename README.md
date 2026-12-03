@@ -12,23 +12,21 @@ MidiPing — утилита для Windows x64, которая распозна�
 
 ## Сборка из исходников
 
-Проверенная среда — Windows x64, PowerShell, Zig 0.16.0, Python 3 в PATH и toolchain JieLi pi32v2. В каталоге toolchain нужны `clang.exe`, `pi32v2-ld.exe`, `pi32v2-lto-wrapper.exe`, `llvm-objcopy.exe` и `llvm-objdump.exe`. Установите toolchain отдельно и укажите путь к его каталогу bin.
+Для сборки нужны Windows x64, PowerShell, Zig 0.16.0 и toolchain JieLi pi32v2. В каталоге toolchain нужны `clang.exe`, `pi32v2-ld.exe`, `pi32v2-lto-wrapper.exe`, `llvm-objcopy.exe` и `llvm-objdump.exe`. Установите toolchain и укажите путь к его каталогу bin.
 
 ```powershell
 $env:JL_TOOLCHAIN = 'C:\JL\pi32\bin'
-python -m pip install -r requirements.txt
 .\build.ps1
 .\test.ps1
 ```
 
 Если Zig отсутствует в PATH, передайте `-Zig 'C:\путь\zig.exe'` обоим скриптам. Готовый файл — `out/midi_ping/MidiPing.exe`. Сборка компилирует RAM-загрузчики из исходников. Тесты работают без подключённого устройства.
 
+## Сборки GitHub Actions
+
+В разделе **Actions → Windows release → Run workflow** можно собрать и проверить текущую ветку. В артефакте прогона появятся архив для Windows x64 и файл SHA256SUMS.txt. Отправка тега вида `v1.0.0` запускает те же тесты и публикует эти файлы в GitHub Releases после успешной сборки.
+
 ## Исходники и лицензии
-
-### Сборки GitHub Actions
-
-В разделе **Actions → Windows release → Run workflow** можно собрать и проверить текущую ветку. В артефакте прогона появятся архив для Windows x64 и файл SHA256SUMS.txt. Отправка тега вида `v1.0.0` запускает те же тесты и публикует эти файлы в GitHub Releases после успешной сборки. Python используется только во время сборки.
-
 
 * `tools/looper/` — окно Win32, MIDI Ping, работа с recovery, ресурсы и тесты.
 * `tools/br25_mflr/` и `tools/wl82_mflr/` — целевые реализации и сборка RAM-загрузчиков.
