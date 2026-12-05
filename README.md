@@ -37,19 +37,19 @@ Download the Windows x64 ZIP from [GitHub Releases](https://github.com/zemuro/Mi
 
 ### Building from source
 
-You need Windows x64, PowerShell, Zig 0.16.0 and the JieLi pi32v2 toolchain. Install the toolchain and set `JL_TOOLCHAIN` to the directory containing `clang.exe`, `pi32v2-ld.exe`, `pi32v2-lto-wrapper.exe`, `llvm-objcopy.exe` and `llvm-objdump.exe`.
+You need Windows x64, Zig 0.16.0 and the JieLi pi32v2 toolchain. Install the toolchain and set `JL_TOOLCHAIN` to the directory containing `clang.exe`, `pi32v2-ld.exe`, `pi32v2-lto-wrapper.exe`, `llvm-objcopy.exe` and `llvm-objdump.exe`.
 
 ```powershell
 $env:JL_TOOLCHAIN = 'C:\JL\pi32\bin'
-.\build.ps1
-.\test.ps1
+zig build
+zig build test
 ```
 
-If Zig is outside your PATH, pass `-Zig 'C:\path\to\zig.exe'` to both scripts. The build compiles the RAM loaders from source and produces `out/midi_ping/MidiPing.exe`. You can run the tests without a connected device.
+The build compiles the RAM loaders from source and produces `zig-out/bin/MidiPing.exe`. You can run the tests without a connected device.
 
 ### GitHub Actions builds
 
-Open **Actions → Windows release → Run workflow** to build and test the selected branch. The workflow artifact contains the Windows x64 archive and `SHA256SUMS.txt`. Pushing a tag such as `v1.0.0` runs the same tests and publishes both files to GitHub Releases if the build succeeds.
+Open **Actions → Windows release → Run workflow** to build and test the selected branch. The workflow artifact contains the Windows x64 archive and `SHA256SUMS.txt`. Pushing a tag such as `v1.0.1` runs the same tests and publishes both files to GitHub Releases if the build succeeds. The tag must match the version in `build.zig`.
 
 ### Source code and licenses
 
@@ -98,19 +98,19 @@ MidiPing работает в Windows x64. Переключатель **En / Ru**
 
 ### Сборка из исходников
 
-Для сборки нужны Windows x64, PowerShell, Zig 0.16.0 и toolchain JieLi pi32v2. В каталоге toolchain нужны `clang.exe`, `pi32v2-ld.exe`, `pi32v2-lto-wrapper.exe`, `llvm-objcopy.exe` и `llvm-objdump.exe`. Установите toolchain и укажите путь к его каталогу bin.
+Для сборки нужны Windows x64, Zig 0.16.0 и toolchain JieLi pi32v2. В каталоге toolchain нужны `clang.exe`, `pi32v2-ld.exe`, `pi32v2-lto-wrapper.exe`, `llvm-objcopy.exe` и `llvm-objdump.exe`. Установите toolchain и укажите путь к его каталогу bin.
 
 ```powershell
 $env:JL_TOOLCHAIN = 'C:\JL\pi32\bin'
-.\build.ps1
-.\test.ps1
+zig build
+zig build test
 ```
 
-Если Zig отсутствует в PATH, передайте `-Zig 'C:\путь\zig.exe'` обоим скриптам. Готовый файл — `out/midi_ping/MidiPing.exe`. Сборка компилирует RAM-загрузчики из исходников. Тесты работают без подключённого устройства.
+Готовый файл — `zig-out/bin/MidiPing.exe`. Сборка компилирует RAM-загрузчики из исходников. Тесты работают без подключённого устройства.
 
 ### Сборки GitHub Actions
 
-В разделе **Actions → Windows release → Run workflow** можно собрать и проверить текущую ветку. В артефакте прогона появятся архив для Windows x64 и файл SHA256SUMS.txt. Отправка тега вида `v1.0.0` запускает те же тесты и публикует эти файлы в GitHub Releases после успешной сборки.
+В разделе **Actions → Windows release → Run workflow** можно собрать и проверить текущую ветку. В артефакте прогона появятся архив для Windows x64 и файл SHA256SUMS.txt. Отправка тега вида `v1.0.1` запускает те же тесты и публикует эти файлы в GitHub Releases после успешной сборки. Тег должен соответствовать версии в `build.zig`.
 
 ### Исходники и лицензии
 

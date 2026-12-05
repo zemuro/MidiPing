@@ -91,7 +91,8 @@ static DWORD nandExchange(void *ctx,const BYTE *c,BYTE clen,BYTE *data,DWORD n,B
     }
     return 0;
 }
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc != 2) return 1;
     Snapshot nand={0}; DWORD raw[2];
     NandModel nm={.first=0xffffabcd,.second=0x0000abcd,.masked=TRUE};
     assert(!probeNand(nandExchange,&nm,&nand,raw) && nand.id==0xabcd && nm.step==4 && nand.nandFinished);
@@ -122,7 +123,7 @@ int main(void) {
     m=(Model){.shortRead=TRUE}; assert(captureNorMflr(exchange,&m,progress,&m,&s,NULL)==ERROR_IO_DEVICE); free(s.bytes);
 
     /* Read compiled raw .bin directly from disk and compare against independently decoded 0xFB06 RAM */
-    FILE *bf=fopen("out/br25_mflr/br25-mflr-ro1.bin","rb");
+    FILE *bf=fopen(argv[1],"rb");
     assert(bf!=NULL);
     BYTE rawBin[0x8000];
     size_t rawLen=fread(rawBin,1,sizeof rawBin,bf);

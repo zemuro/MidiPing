@@ -17,6 +17,28 @@ pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
     const cwd = Dir.cwd();
+    if (args.len == 8 and std.mem.eql(u8, args[1], "assembly")) {
+        const reloc = try cwd.readFileAlloc(init.io, args[2], arena, .limited(1 << 20));
+        if (std.mem.indexOf(u8, reloc, "RELOCATION RECORDS") != null) return error.ProbeNeedsLinking;
+        // Emit literal bytes so changes invalidate the assembler cache.
+        var out: std.Io.Writer.Allocating = .init(arena);
+        const w = &out.writer;
+        try w.writeAll(".section .rdata,\"dr\"\n.balign 16\n");
+        const names = [_][]const u8{ "br25_nand_probe", "br25_nand_mask", "br25_mflr_loader", "wl82_ro1_loader" };
+        for (args[3..7], names, 0..) |path, name, i| {
+            const bytes = try cwd.readFileAlloc(init.io, path, arena, .limited(1 << 20));
+            if (i == 3) {
+                var hash: [32]u8 = undefined;
+                std.crypto.hash.sha2.Sha256.hash(bytes, &hash, .{});
+                if (!std.mem.eql(u8, &std.fmt.bytesToHex(hash, .upper), "43CD513E0F52F893EEEA295B7F1FC01F3FF262E82DFA3F91C8825915FF0344E3")) return error.UnreviewedWL82;
+                try w.writeAll(".globl br25_mflr_loader_end\nbr25_mflr_loader_end:\n.balign 16\n");
+            }
+            try w.print(".globl {s}\n{s}:\n", .{ name, name });
+            for (bytes) |byte| try w.print(".byte {d}\n", .{byte});
+        }
+        try cwd.writeFile(init.io, .{ .sub_path = args[7], .data = out.written() });
+        return;
+    }
     if (args.len >= 4 and std.mem.eql(u8, args[1], "verify")) {
         const exe = try cwd.readFileAlloc(init.io, args[2], arena, .limited(64 << 20));
         for (args[3..]) |path| {

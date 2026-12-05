@@ -22,19 +22,17 @@ jobs:
       - name: Build and test
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            $env:MIDIPING_VERSION = $env:GITHUB_REF_NAME.Substring(1)
-          }
-          ./build.ps1
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and (Get-Item out/midi_ping/MidiPing.exe).VersionInfo.ProductVersion -cne $env:MIDIPING_VERSION) {
+          zig build install test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = (Get-Item zig-out/bin/MidiPing.exe).VersionInfo.ProductVersion
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$version" -cne $env:GITHUB_REF_NAME) {
             throw 'Executable version does not match the release tag'
           }
-          ./test.ps1
       - name: Package Windows x64
         shell: pwsh
         run: |
           $dir = New-Item -ItemType Directory -Path dist/MidiPing -Force
-          Copy-Item out/midi_ping/MidiPing.exe,README.md,ROADMAP.md,LICENSE,THIRD_PARTY.md $dir
+          Copy-Item zig-out/bin/MidiPing.exe,README.md,ROADMAP.md,LICENSE,THIRD_PARTY.md $dir
           $assets = New-Item -ItemType Directory -Path "$dir/docs/assets" -Force
           Copy-Item docs/assets/midiping.png $assets
           Copy-Item docs/assets/screenshots -Destination $assets -Recurse
